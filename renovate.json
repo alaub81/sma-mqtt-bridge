@@ -40,15 +40,5 @@
       "allowedVersions": "/^3\\.15-slim-trixie$/",
       "pinDigests": false
     }
-  ],
-  "customManagers": [
-    {
-      "customType": "regex",
-      "managerFilePatterns": ["/^\\.github\\/actions\\/trivy-image\\/action\\.yml$/"],
-      "matchStrings": [
-        "# renovate: datasource=(?<datasource>[^\\s]+) depName=(?<depName>[^\\s]+)\\s+version: (?<currentValue>v[\\d.]+)"
-      ],
-      "versioningTemplate": "semver"
-    }
   ]
 }
