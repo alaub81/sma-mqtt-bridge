@@ -1,3 +1,4 @@
+# Compatibility for existing explicit -f compose.example.yml invocations.
 # Standalone deployment service using the published GHCR image.
 # Runtime options match compose.dev.yml; see tests/compose_check.py.
 # For Linux Home Manager UDP multicast, replace networks with network_mode: host.

@@ -11,9 +11,10 @@ diagnostics and checking source changes. Run them from the repository root.
 docker compose --env-file smab.env -f compose.dev.yml run --rm sma-mqtt-bridge --check-config
 ```
 
-Both Compose variants are standalone and share runtime settings.
+The deployment and development Compose files are standalone and share runtime
+settings.
 [compose.dev.yml](../compose.dev.yml) builds [resources/sma-mqtt-bridge/Dockerfile](../resources/sma-mqtt-bridge/Dockerfile);
-[compose.example.yml](../compose.example.yml) pulls the GHCR image. The normal
+[compose.yml](../compose.yml) pulls the GHCR image. The normal
 network uses `app-nw` for Modbus, local HTTP and portal traffic. Linux Home Manager
 UDP multicast has a separate [network variant](CONFIGURATION.md#compose-network-variants).
 
@@ -109,18 +110,44 @@ its output for drift.
 ## CI and image publication
 
 [CI](../.github/workflows/ci.yml) runs on main-branch pushes and pull requests.
-Stable tag pushes invoke the [release workflow](../.github/workflows/release.yml),
-which requires reusable CI before building, scanning and publishing GHCR images.
-Checks include Compose parity and amd64/arm64 images. Local test success does not
-establish a successful hosted workflow or image publication.
+It checks Compose parity, runs offline tests and verifies changed commits with
+redacted secret scanning. The image matrix runs unless the verified diff contains
+only documentation. The `CI required` job summarizes the planned checks.
+The [release workflow](../.github/workflows/release.yml) requires successful main
+CI for the exact tagged commit before building the release images.
 
-After successful multi-architecture publication, the release workflow creates a
-GitHub Release with changes since the previous reachable stable tag, including
-direct commits, plus versioned setup/update links and the published image digest.
-Only the newest stable version receives the `latest` release designation.
+CI and release scan each platform once with Trivy. The full JSON and SARIF
+reports include findings without fixes and remain available as workflow artifacts
+for seven days, including after a failed gate. HIGH and CRITICAL vulnerabilities
+with a fix block the workflow. A scan or report error also blocks the workflow.
+
+The release workflow tests and scans separate Linux amd64 and arm64 OCI
+archives. It copies the checked manifests by digest and verifies the combined
+index before assigning version tags. Major and minor tags advance within their
+own release lines, and only the newest stable version receives `latest`.
+Rerun a failed release-notes job to reuse the verified manifest digest from the
+completed publication job.
+
+The [security workflow](../.github/workflows/security.yml) scans both published
+platforms and Git history weekly. To refresh packages for an existing stable tag
+that contains the current release workflow, dispatch an uncached rebuild with
+`gh workflow run release.yml --ref vX.Y.Z`, substituting the target Git tag.
+The dispatch publishes the checked replacement for that version and preserves the
+existing release notes. Each new version gets its own build because the runtime
+reports the version embedded in the image.
+
+After publication, the workflow creates a GitHub Release with changes since the
+previous reachable stable tag, including direct commits, plus versioned
+setup/update links and the published index digest.
 Existing release entries are preserved so reruns do not overwrite edited notes.
 The release-notes job alone receives repository-content write permission; builds
 retain read-only repository access. It does not create a tag or deploy a service.
+
+Run the local release automation tests with Bash, jq and Python 3.14 or later:
+
+```sh
+.venv/bin/python tests/check_release_automation.py
+```
 
 Preview notes locally for an existing tag without publishing:
 
@@ -136,7 +163,10 @@ The [Dockerfile](../resources/sma-mqtt-bridge/Dockerfile) uses the official `pyt
 tag without a patch-version or digest pin. New builds follow stable 3.15 patches
 and Debian Trixie image updates while retaining the slim variant. The build helper,
 development Compose build and CI/release builds pull the current base; unchanged
-layers can still use Docker's build cache. CI also resolves the latest stable
+layers can still use Docker's build cache. The Dockerfile applies Debian package
+updates to pick up fixes released after the base image build. Use an uncached
+build to refresh that layer when the base digest remains the same.
+CI also resolves the latest stable
 3.15 interpreter. A later build of the same checkout can therefore use a newer
 base image. Record the resulting image digest when an exact artifact is needed.
 

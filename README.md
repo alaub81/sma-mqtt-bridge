@@ -16,7 +16,7 @@ for household consumption, daily energy balances, charging energy, costs and
 feed-in remuneration. The repository also includes ready-to-configure openHAB
 widgets for energy monitoring and charging controls.
 
-## What makes it useful
+## Features
 
 - **Local device access:** inverter readings through Modbus TCP, Home Manager via
   Modbus TCP or UDP, and eCharger via its local API and SEMP. Optional ennexOS
@@ -109,11 +109,11 @@ eCharger, SEMP and portal settings, use the
 ### 3. Validate and start
 
 ```sh
-docker compose -f compose.example.yml pull
-docker compose -f compose.example.yml run --rm --no-deps sma-mqtt-bridge --check-config
-docker compose -f compose.example.yml up -d
-docker compose -f compose.example.yml ps sma-mqtt-bridge
-docker compose -f compose.example.yml logs --tail=100 sma-mqtt-bridge
+docker compose -f compose.yml pull
+docker compose -f compose.yml run --rm --no-deps sma-mqtt-bridge --check-config
+docker compose -f compose.yml up -d
+docker compose -f compose.yml ps sma-mqtt-bridge
+docker compose -f compose.yml logs --tail=100 sma-mqtt-bridge
 ```
 
 The configuration check should report `valid: true`, `enabledSources: 1` and
@@ -126,6 +126,23 @@ for initial device reads. Check container health, source availability and MQTT
 values using the [operating guide](docs/OPERATIONS.md).
 For a pinned image version and safe container replacement, follow
 [updates and backups](docs/UPDATING.md). Preserve the `data_smab_state` volume.
+
+## Build and run locally
+
+From the repository root, prepare the same `smab.env` and configuration directory
+as in Quick start. When switching an existing installation to a local build, use
+its Compose project name so the container continues to use its state volume.
+
+```sh
+docker compose -f compose.dev.yml run --build --rm --no-deps sma-mqtt-bridge --check-config
+docker compose -f compose.dev.yml up -d --no-build
+docker compose -f compose.dev.yml ps sma-mqtt-bridge
+docker compose -f compose.dev.yml logs --tail=100 sma-mqtt-bridge
+```
+
+Check for `valid: true` and the expected source count before starting. Then check
+that the container becomes healthy and that MQTT receives values for the enabled
+sources. The [build guide](docs/BUILDING.md) covers custom builds and native checks.
 
 ## openHAB widgets
 
@@ -157,9 +174,25 @@ or add a dictionary under `data/sma-mqtt-bridge/translate/`.
 The [translation guide](docs/TRANSLATIONS.md) covers overrides and new languages.
 Language changes preserve MQTT topic IDs, units and command payloads.
 
-For all supported settings, use [smab.example.env](smab.example.env) and the
-[documentation index](docs/README.md). To build your own image, run offline tests
-or work on the source, see [building and checks](docs/BUILDING.md).
+## Configuration and operation
+
+Use [smab.example.env](smab.example.env) for service settings and
+[.env.example](.env.example) for optional Compose overrides. The
+[operating guide](docs/OPERATIONS.md) covers health, service logs and recovery.
+Keep the configuration directory and named state volume when updating and follow
+the [backup procedure](docs/UPDATING.md). For Home Manager UDP multicast on Linux,
+use the [host network variant](docs/CONFIGURATION.md#compose-network-variants).
+See the [documentation index](docs/README.md) for the complete guides.
+
+## Development and checks
+
+```sh
+./tests/linter-check.sh
+./tests/test-check.sh
+```
+
+See [building and checks](docs/BUILDING.md) for Python requirements, Compose
+parity, release automation and additional checks.
 
 ## Help and feedback
 
@@ -171,7 +204,11 @@ keep passwords, tokens, serials and private configuration out of the report.
 Useful [diagnostic and export tools](docs/TOOLS.md) are included.
 For security-sensitive reports, follow the [security reporting guide](SECURITY.md).
 
-## License
+## Support this project
+
+You can [support Andreas on Buy Me a Coffee](https://buymeacoffee.com/alaub81).
+
+## License and credits
 
 [MIT](LICENSE). This project is not affiliated with SMA.
 

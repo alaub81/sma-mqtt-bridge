@@ -4,6 +4,12 @@ Back up both private configuration and the active Docker state volume before
 replacing an image. A backup of `data/sma-mqtt-bridge/` does not include the named
 state volume. Keep the same Compose project name, volume and state mount.
 
+The default deployment file is `compose.yml`. Existing commands that specify
+`-f compose.example.yml` still work with the compatibility copy. When switching
+filenames, keep the same working directory and any `-p` or
+`COMPOSE_PROJECT_NAME` override. Compare the project name with
+`docker compose ls` before replacing the service.
+
 ## Published images and version selection
 
 Published images use `ghcr.io/alaub81/sma-mqtt-bridge` for Linux amd64 and arm64.
@@ -28,14 +34,14 @@ Use the backup procedure below before changing the image tag.
    existing procedure. Preserve the same Compose project and state volume;
    the topic manifest and command uncertainty journals must survive replacement.
 2. Set `SMAB_BRIDGE_VERSION` in root `.env` to the exact compatible image version.
-   With the standalone example file:
+   With the standalone deployment file:
 
    ```sh
-   docker compose -f compose.example.yml pull
-   docker compose -f compose.example.yml run --rm --no-deps sma-mqtt-bridge --check-config
-   docker compose -f compose.example.yml up -d
-   docker compose -f compose.example.yml exec -T sma-mqtt-bridge python -m sma_mqtt_bridge --version
-   docker compose -f compose.example.yml ps sma-mqtt-bridge
+   docker compose -f compose.yml pull
+   docker compose -f compose.yml run --rm --no-deps sma-mqtt-bridge --check-config
+   docker compose -f compose.yml up -d
+   docker compose -f compose.yml exec -T sma-mqtt-bridge python -m sma_mqtt_bridge --version
+   docker compose -f compose.yml ps sma-mqtt-bridge
    ```
 
 3. Verify expected image version, healthy container, configured sources and MQTT
@@ -61,7 +67,7 @@ reset the state volume as a routine update step.
 
 ## Create a backup
 
-For the default paths and `compose.example.yml`, run from the project directory.
+For the default paths and `compose.yml`, run from the project directory.
 This briefly stops polling so the state files form a consistent backup. Use your
 active Compose file if it differs. Keep any custom profiles, certificates and
 password files under the configuration directory included here.
@@ -72,15 +78,15 @@ set -eu
 umask 077
 smab_backup_dir="private/backups/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$smab_backup_dir"
-cp -p smab.env compose.example.yml "$smab_backup_dir/"
+cp -p smab.env compose.yml "$smab_backup_dir/"
 cp -Rp data/sma-mqtt-bridge "$smab_backup_dir/config"
 if [ -f .env ]; then cp -p .env "$smab_backup_dir/.env"; fi
-docker compose -f compose.example.yml stop sma-mqtt-bridge
-docker compose -f compose.example.yml run --rm --no-deps --entrypoint tar \
+docker compose -f compose.yml stop sma-mqtt-bridge
+docker compose -f compose.yml run --rm --no-deps --entrypoint tar \
   sma-mqtt-bridge -C /data/sma-mqtt-bridge/state -czf - . \
   > "$smab_backup_dir/state.tar.gz"
 tar -tzf "$smab_backup_dir/state.tar.gz"
-docker compose -f compose.example.yml up -d
+docker compose -f compose.yml up -d
 )
 ```
 
@@ -91,7 +97,7 @@ and session history. The archive preserves container ownership and permissions.
 If archiving or verification fails, preserve the existing volume and investigate;
 do not treat a partial archive as a usable backup.
 The original service can remain stopped after an error; once the cause is resolved,
-resume it with `docker compose -f compose.example.yml up -d`.
+resume it with `docker compose -f compose.yml up -d`.
 
 The backup contains secrets and installation data. It is ignored by Git and
 excluded from image builds, but still needs a protected copy outside this checkout.

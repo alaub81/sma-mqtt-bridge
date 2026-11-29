@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ("compose.dev.yml", "compose.example.yml")
+FILES = ("compose.dev.yml", "compose.yml")
 
 
 def render(filename, overrides):
@@ -50,6 +50,8 @@ def render(filename, overrides):
 
 def check(overrides):
     dev, deployment = [render(filename, overrides) for filename in FILES]
+    if render("compose.example.yml", overrides) != deployment:
+        raise ValueError("Legacy deployment template must match compose.yml")
     build = dev.pop("build")
     if (
         build["dockerfile"] != "Dockerfile"
@@ -116,7 +118,7 @@ def main():
         },
     ):
         check(overrides)
-    print("Development and deployment match; host variant and overrides passed.")
+    print("Development, deployment, legacy and host variants match; overrides passed.")
     return 0
 
 

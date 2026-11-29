@@ -1,44 +1,26 @@
 version: 2
+# Renovate owns regular versions. Enable Dependabot alerts and security updates in GitHub.
 updates:
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: weekly
-    open-pull-requests-limit: 10
-    groups:
-      actions:
-        patterns: ["*"]
-
+    open-pull-requests-limit: 0
   - package-ecosystem: docker
     directories:
       - "/"
       - "/resources/sma-mqtt-bridge"
     schedule:
       interval: weekly
-    open-pull-requests-limit: 10
-
+    open-pull-requests-limit: 0
   - package-ecosystem: pip
-    directory: "/resources/sma-mqtt-bridge"
+    directories:
+      - "/resources/sma-mqtt-bridge"
+      - "/tests"
     schedule:
       interval: weekly
-    open-pull-requests-limit: 10
-    # aiohttp 3.14 requires multidict <7; reconsider when aiohttp supports v7.
+    open-pull-requests-limit: 0
+    # aiohttp 3.14 requires multidict below 7.
     ignore:
       - dependency-name: multidict
         update-types: ["version-update:semver-major"]
-    groups:
-      python:
-        patterns: ["*"]
-
-  - package-ecosystem: pip
-    directory: "/tests"
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 10
-    # Included runtime requirements also need the aiohttp compatibility guard.
-    ignore:
-      - dependency-name: multidict
-        update-types: ["version-update:semver-major"]
-    groups:
-      lint-tools:
-        patterns: ["*"]

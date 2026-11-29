@@ -9,14 +9,14 @@ They are optional and do not participate in ordinary device polling.
 Run checks against the configured image with:
 
 ```sh
-docker compose -f compose.example.yml run --rm --no-deps sma-mqtt-bridge --check-config
-docker compose -f compose.example.yml run --rm --no-deps sma-mqtt-bridge --check-profile sma-stp8-0-3av-40
+docker compose -f compose.yml run --rm --no-deps sma-mqtt-bridge --check-config
+docker compose -f compose.yml run --rm --no-deps sma-mqtt-bridge --check-profile sma-stp8-0-3av-40
 ```
 
 | Option | Purpose / effect |
 | --- | --- |
 | `--help` | List supported arguments. |
-| `--version` | Report the image's embedded version. For an existing running service, use `docker compose -f compose.example.yml exec -T sma-mqtt-bridge python -m sma_mqtt_bridge --version`. |
+| `--version` | Report the image's embedded version. For an existing running service, use `docker compose -f compose.yml exec -T sma-mqtt-bridge python -m sma_mqtt_bridge --version`. |
 | `--check-config` | Validate configuration and local files without device/broker connections; report enabled source count and effective device-write gates. |
 | `--check-profile ID` | Validate an inverter profile's schema and polling status; does not establish device/firmware compatibility through a live read. |
 | `--check-home-manager-profile ID` | Validate a Home Manager Modbus profile without connecting. |
@@ -73,7 +73,7 @@ Run on the **Linux Docker host**, from the Compose project directory, with permi
 to inspect Docker and `/proc`:
 
 ```sh
-python3 tests/resource_soak.py --compose-file compose.example.yml \
+python3 tests/resource_soak.py --compose-file compose.yml \
   --duration-seconds 600 --interval-seconds 10 \
   --output smab-resource-soak-review.jsonl
 ```

@@ -55,7 +55,7 @@ firmware before using a new mapping.
 4. Validate configuration before connecting:
 
    ```sh
-   docker compose -f compose.example.yml run --rm --no-deps sma-mqtt-bridge --check-config
+   docker compose -f compose.yml run --rm --no-deps sma-mqtt-bridge --check-config
    ```
 
 5. Recreate the service after changing configuration or a selected profile and

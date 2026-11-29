@@ -5,7 +5,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  workflow_call:
 
 permissions:
   contents: read
@@ -15,12 +14,54 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      image_required: ${{ steps.diff.outputs.image_required }}
+      base: ${{ steps.diff.outputs.base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve required checks
+        id: diff
+        env:
+          SMAB_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          SMAB_HEAD_SHA: ${{ github.sha }}
+        run: |
+          required=$(./tools/ci_image_required.sh "$SMAB_BASE_SHA" "$SMAB_HEAD_SHA")
+          echo "image_required=$required" >> "$GITHUB_OUTPUT"
+          echo "base=$SMAB_BASE_SHA" >> "$GITHUB_OUTPUT"
+
+  secrets:
+    needs: [plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
+        with:
+          python-version: '3.15'
+      - name: Scan committed changes with redaction
+        env:
+          SMAB_BASE_SHA: ${{ needs.plan.outputs.base }}
+        run: ./tools/scan_git_history.sh "$SMAB_BASE_SHA" "$GITHUB_SHA"
+
   lint:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         with:
           python-version: '3.15'
           check-latest: true
@@ -35,8 +76,8 @@ jobs:
   tests:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         with:
           python-version: '3.15'
           check-latest: true
@@ -44,20 +85,24 @@ jobs:
         run: python -m pip install --requirement resources/sma-mqtt-bridge/requirements.txt
       - name: Run offline Python regressions
         run: ./tests/test-check.sh
+      - name: Verify offline release automation
+        run: python tests/check_release_automation.py
       - name: Validate both Compose templates with public settings
         run: python tests/compose_check.py
 
   build_and_scan:
     runs-on: ubuntu-24.04
-    needs: [lint, tests]
+    needs: [plan, lint, tests]
+    if: needs.plan.outputs.image_required == 'true'
     strategy:
+      fail-fast: false
       matrix:
         platform: [amd64, arm64]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         with:
           python-version: '3.15'
           check-latest: true
@@ -66,10 +111,11 @@ jobs:
         run: |
           smab_build_version=$(PYTHONPATH=resources/sma-mqtt-bridge python3 -c 'from sma_mqtt_bridge import __version__; print(__version__)')
           echo "value=$smab_build_version" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4
       - name: Build Python image without publication
-        uses: docker/build-push-action@v7
+        id: image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7
         with:
           context: resources/sma-mqtt-bridge
           file: resources/sma-mqtt-bridge/Dockerfile
@@ -87,30 +133,36 @@ jobs:
           docker run --rm sma-mqtt-bridge:ci-${{ matrix.platform }} --check-config
           docker run --rm --entrypoint python sma-mqtt-bridge:ci-${{ matrix.platform }} -c 'import importlib.util; assert all(importlib.util.find_spec(name) is None for name in ("pip", "ensurepip")), "Build-only package installers remain in image"'
           docker run --rm --entrypoint python -v "$PWD/tests:/app/tests:ro" -v "$PWD/tools:/app/tools:ro" -v "$PWD/docs/topic-catalog.csv:/app/docs/topic-catalog.csv:ro" -v "$PWD/smab.example.env:/app/smab.example.env:ro" -v "$PWD/docs/config.example.json:/app/docs/config.example.json:ro" sma-mqtt-bridge:ci-${{ matrix.platform }} tests/run_tests.py
-      - name: Trivy Image (SARIF)
-        uses: aquasecurity/trivy-action@v0.36.0
+      - name: Scan the tested image
+        if: always() && steps.image.outcome == 'success'
+        uses: ./.github/actions/trivy-image
         with:
-          image-ref: sma-mqtt-bridge:ci-${{ matrix.platform }}
-          format: sarif
-          output: trivy-build_and_scan.sarif
-          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
-          ignore-unfixed: false
-          exit-code: '0'
+          name: trivy-ci-sma-mqtt-bridge-${{ matrix.platform }}
+          source: docker
+          image: sma-mqtt-bridge:ci-${{ matrix.platform }}
+          code-scanning: ${{ github.event_name != 'pull_request' && !github.event.repository.private }}
 
-      - name: Trivy image gate
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: sma-mqtt-bridge:ci-${{ matrix.platform }}
-          format: table
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: '1'
-
-      - name: Upload SARIF
-        if: >-
-          ${{ always() && github.event.repository.private == false &&
-              hashFiles('trivy-build_and_scan.sarif') != '' }}
-        uses: github/codeql-action/upload-sarif@v4
-        with:
-          sarif_file: trivy-build_and_scan.sarif
-          category: trivy-image-build_and_scan-${{ matrix.platform }}
+  required:
+    name: CI required
+    needs: [plan, secrets, lint, tests, build_and_scan]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every planned check
+        env:
+          SMAB_PLAN: ${{ needs.plan.result }}
+          SMAB_SECRETS: ${{ needs.secrets.result }}
+          SMAB_LINT: ${{ needs.lint.result }}
+          SMAB_TESTS: ${{ needs.tests.result }}
+          SMAB_BUILD: ${{ needs.build_and_scan.result }}
+          SMAB_BUILD_REQUIRED: ${{ needs.plan.outputs.image_required }}
+        run: |
+          test "$SMAB_PLAN" = success
+          test "$SMAB_SECRETS" = success
+          test "$SMAB_LINT" = success
+          test "$SMAB_TESTS" = success
+          case "$SMAB_BUILD_REQUIRED:$SMAB_BUILD" in
+            true:success|false:skipped) ;;
+            *) echo "Unexpected build result: $SMAB_BUILD_REQUIRED:$SMAB_BUILD" >&2; exit 1 ;;
+          esac

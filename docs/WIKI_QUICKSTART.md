@@ -133,11 +133,11 @@ first; support does not extend to arbitrary HVS/HVM systems.
 Use the standalone published-image template for the default TCP setup:
 
 ```sh
-docker compose -f compose.example.yml pull
-docker compose -f compose.example.yml run --rm --no-deps sma-mqtt-bridge --check-config
-docker compose -f compose.example.yml up -d
-docker compose -f compose.example.yml ps sma-mqtt-bridge
-docker compose -f compose.example.yml logs --tail=100 sma-mqtt-bridge
+docker compose -f compose.yml pull
+docker compose -f compose.yml run --rm --no-deps sma-mqtt-bridge --check-config
+docker compose -f compose.yml up -d
+docker compose -f compose.yml ps sma-mqtt-bridge
+docker compose -f compose.yml logs --tail=100 sma-mqtt-bridge
 ```
 
 Only start after a successful configuration check. With one inverter and the

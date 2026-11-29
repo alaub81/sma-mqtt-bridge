@@ -1,0 +1,54 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":dependencyDashboard"],
+  "timezone": "Europe/Berlin",
+  "schedule": ["* 0-5 * * 1"],
+  "minimumReleaseAge": "3 days",
+  "prConcurrentLimit": 3,
+  "rebaseWhen": "conflicted",
+  "ignoreUnstable": true,
+  "automerge": false,
+  "vulnerabilityAlerts": {"enabled": false},
+  "packageRules": [
+    {
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "matchManagers": ["pip_requirements"],
+      "matchFileNames": ["resources/sma-mqtt-bridge/requirements.txt"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "Bridge Python dependencies"
+    },
+    {
+      "matchManagers": ["pip_requirements"],
+      "matchFileNames": ["tests/requirements-lint.txt"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "Python lint dependencies"
+    },
+    {
+      "description": "Keep multidict below 7 until aiohttp supports it",
+      "matchManagers": ["pip_requirements"],
+      "matchPackageNames": ["multidict"],
+      "allowedVersions": "<7"
+    },
+    {
+      "description": "Follow the official stable Python feature line and Debian variant",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["python"],
+      "allowedVersions": "/^3\\.15-slim-trixie$/",
+      "pinDigests": false
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github\\/actions\\/trivy-image\\/action\\.yml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>[^\\s]+) depName=(?<depName>[^\\s]+)\\s+version: (?<currentValue>v[\\d.]+)"
+      ],
+      "versioningTemplate": "semver"
+    }
+  ]
+}

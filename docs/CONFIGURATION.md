@@ -1113,7 +1113,7 @@ Compose selects `smab.env` explicitly; additional JSON remains optional.
 
 ## Compose network variants
 
-[compose.example.yml](../compose.example.yml) is the standalone published-image
+[compose.yml](../compose.yml) is the standalone published-image
 template. The development variant `compose.dev.yml` keeps the same runtime
 settings and builds locally. No deployment pull policy is forced. Explicit image updates can use `docker compose pull`.
 

@@ -79,13 +79,16 @@ def install_binary(name, specification, target_platform):
 
 
 def main():
-    if sys.version_info < (3, 12):
-        raise ValueError("Python 3.12 or newer is required to install lint tools")
+    if sys.version_info < (3, 14):
+        raise ValueError("Python 3.14 or newer is required to install lint tools")
     BIN.mkdir(parents=True, exist_ok=True)
     machine = {"aarch64": "arm64", "AMD64": "x86_64"}.get(platform.machine(), platform.machine())
     target_platform = f"{sys.platform}-{machine}"
     specifications = json.loads((ROOT / "lint-tools.json").read_text())
-    for name in ("shellcheck", "hadolint", "actionlint"):
+    names = sys.argv[1:] or ("shellcheck", "hadolint", "actionlint")
+    if any(name not in specifications for name in names):
+        raise ValueError("Unknown native tool requested")
+    for name in names:
         install_binary(name, specifications[name], target_platform)
         print(f"Ready: {name} {specifications[name]['version']}", flush=True)
 

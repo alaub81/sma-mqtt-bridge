@@ -5,10 +5,10 @@
 For the published-image Compose file:
 
 ```sh
-docker compose -f compose.example.yml run --rm --no-deps sma-mqtt-bridge --check-config
-docker compose -f compose.example.yml up -d
-docker compose -f compose.example.yml ps sma-mqtt-bridge
-docker compose -f compose.example.yml logs --tail=100 sma-mqtt-bridge
+docker compose -f compose.yml run --rm --no-deps sma-mqtt-bridge --check-config
+docker compose -f compose.yml up -d
+docker compose -f compose.yml ps sma-mqtt-bridge
+docker compose -f compose.yml logs --tail=100 sma-mqtt-bridge
 ```
 
 Configure only intended sources and verify their identities/profile, reachable
@@ -70,7 +70,7 @@ explicit command gates, current rights, units, bounds and supported allowlists.
 | Home Manager has totals but no phases | Modbus provides totals. Enable supplemental UDP for phases and verify Linux host networking/multicast reception; see [Home Manager](HOME_MANAGER_MODBUS.md). |
 | eCharger local login fails | Use the local account and expected charger serial, independently of portal credentials. After correcting an authentication block, recreate the service. |
 | A file cannot be read | The container user is UID/GID 10001 by default. Check parent-directory access and file permissions for mounted CA/profile/password files. Compose reads host-only `smab.env`, which stays mode 600. |
-| Changed ENV has no effect | Run `docker compose -f compose.example.yml up -d` to recreate the container; `restart` keeps the old environment. |
+| Changed ENV has no effect | Run `docker compose -f compose.yml up -d` to recreate the container; `restart` keeps the old environment. |
 | New source-code feature is missing | Check the running image with `--version`; `latest` follows published images, not every main-branch commit. Use a matching release or [build the checkout](BUILDING.md). |
 | Healthy container, old values | Health checks process liveness. Inspect source availability and freshness; retained values remain last-known observations. |
 | First daily value is incomplete | Initial counter-based day deltas start at the saved first baseline and report `partial`. Allow a covered midnight for complete-day coverage. |

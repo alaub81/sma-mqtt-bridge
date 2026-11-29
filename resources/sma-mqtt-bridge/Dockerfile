@@ -1,6 +1,11 @@
 # Intentionally follow stable 3.15 patches; refresh the base at build time.
 FROM python:3.15-slim-trixie
 
+# Apply Debian security fixes that are newer than the published Python base.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY requirements.txt ./
 RUN python -m pip install --no-cache-dir --requirement requirements.txt \
