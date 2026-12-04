@@ -20,7 +20,7 @@ defaults:
 
 jobs:
   plan:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       image_required: ${{ steps.diff.outputs.image_required }}
@@ -42,7 +42,7 @@ jobs:
 
   secrets:
     needs: [plan]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
@@ -58,7 +58,7 @@ jobs:
         run: ./tools/scan_git_history.sh "$SMAB_BASE_SHA" "$GITHUB_SHA"
 
   lint:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
@@ -74,7 +74,7 @@ jobs:
         run: ./tests/linter-check.sh
 
   tests:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
@@ -91,7 +91,7 @@ jobs:
         run: python tests/compose_check.py
 
   build_and_scan:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: [plan, lint, tests]
     if: needs.plan.outputs.image_required == 'true'
     strategy:
@@ -146,7 +146,7 @@ jobs:
     name: CI required
     needs: [plan, secrets, lint, tests, build_and_scan]
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - name: Require every planned check
