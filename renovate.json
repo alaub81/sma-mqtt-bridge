@@ -11,6 +11,13 @@
   "vulnerabilityAlerts": {"enabled": false},
   "packageRules": [
     {
+      "description": "Keep Ubuntu runners compatible with pinned actionlint; review this range with the next actionlint release",
+      "matchManagers": ["github-actions"],
+      "matchDatasources": ["github-runners"],
+      "matchPackageNames": ["ubuntu"],
+      "allowedVersions": "/^24\\.04$/"
+    },
+    {
       "matchManagers": ["github-actions"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "GitHub Actions"
