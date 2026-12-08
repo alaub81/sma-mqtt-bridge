@@ -114,7 +114,11 @@ It checks Compose parity, runs offline tests and verifies changed commits with
 redacted secret scanning. The image matrix runs unless the verified diff contains
 only documentation. The `CI required` job summarizes the planned checks.
 The [release workflow](../.github/workflows/release.yml) requires successful main
-CI for the exact tagged commit before building the release images.
+CI for the exact tagged commit before building the release images. It accepts only
+the latest push run and attempt of `ci.yml` on the default branch, including its
+successful `CI required` job. If CI has not registered or is queued/running, planning
+waits up to 45 minutes with 30-second polling (55-minute job timeout). Failed,
+cancelled, skipped or unverifiable CI and API errors block the release.
 
 CI and release scan each platform once with Trivy. The full JSON and SARIF
 reports include findings without fixes and remain available as workflow artifacts
@@ -129,8 +133,24 @@ Rerun a failed release-notes job to reuse the verified manifest digest from the
 completed publication job.
 
 The [security workflow](../.github/workflows/security.yml) scans both published
-platforms and Git history weekly. To refresh packages for an existing stable tag
-that contains the current release workflow, dispatch an uncached rebuild with
+platforms and Git history weekly. In addition, the release workflow refreshes the
+numerically highest stable `vMAJOR.MINOR.PATCH` tag every Monday at 04:45 UTC
+(05:45 CET / 06:45 CEST). Prereleases and malformed tags are excluded. Without a
+stable tag, no build or publication runs. Both architectures use the same selected
+commit, embedded version and OCI revision; default-branch application changes are
+excluded. Scheduled and manual refreshes pull the current base and disable the
+build cache, rerunning OS and Python package installation even if the base digest
+has not changed. The exact-commit CI gate, smoke tests, Trivy and checked-digest
+publication apply to refreshes too. The schedule uses the workflow on the default
+branch, so it can refresh an existing tag without adding a new workflow to that tag.
+
+Scheduled refreshes do not create or edit GitHub Releases. Existing release notes
+continue to describe the first publication; the current source commit and published
+index digest are recorded in the workflow summary. Publishing a refreshed image
+does not update running containers; follow the [update instructions](UPDATING.md).
+
+To refresh packages for an explicitly selected stable tag that contains the current
+release workflow and `resources/sma-mqtt-bridge/` context, dispatch a rebuild with
 `gh workflow run release.yml --ref vX.Y.Z`, substituting the target Git tag.
 The dispatch publishes the checked replacement for that version and preserves the
 existing release notes. Each new version gets its own build because the runtime

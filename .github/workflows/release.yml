@@ -4,6 +4,8 @@ on:
   push:
     tags: ['v*.*.*']
   workflow_dispatch:
+  schedule:
+    - cron: '45 4 * * 1'
 
 permissions:
   contents: read
@@ -18,35 +20,35 @@ defaults:
 
 jobs:
   validation:
-    if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 55
     permissions:
       actions: read
       contents: read
+    outputs:
+      has_release: ${{ steps.plan.outputs.has_release }}
+      tag: ${{ steps.plan.outputs.tag }}
+      sha: ${{ steps.plan.outputs.sha }}
+      version: ${{ steps.plan.outputs.version }}
     steps:
-      - name: Verify successful main CI for the exact tag commit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
+        with:
+          python-version: '3.15'
+          check-latest: true
+      - name: Select stable source and wait for its latest exact-commit CI
+        id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100")
-          run_ids=$(jq -r --arg sha "$GITHUB_SHA" '
-            .workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and
-            .event == "push" and .status == "completed" and .conclusion == "success") | .id
-          ' <<<"$runs")
-          while IFS= read -r run_id; do
-            [[ "$run_id" =~ ^[0-9]+$ ]] || continue
-            jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100")
-            if jq -e 'any(.jobs[]; .name == "CI required" and .conclusion == "success")' <<<"$jobs" >/dev/null; then
-              echo "Release commit validated by CI run $run_id."
-              exit 0
-            fi
-          done <<<"$run_ids"
-          echo "No successful CI required check for tagged commit $GITHUB_SHA on main." >&2
-          exit 1
+          SMAB_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: python tools/plan_release.py
 
   build:
     needs: [validation]
+    if: needs.validation.outputs.has_release == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -63,15 +65,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
-      - name: Validate stable release tag
-        id: tag
-        shell: bash
-        run: |
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "Only stable vMAJOR.MINOR.PATCH tags are supported" >&2
-            exit 1
-          fi
-          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - name: Check out the selected immutable release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          ref: ${{ needs.validation.outputs.sha }}
+          path: release-source
+          persist-credentials: false
+      - name: Verify the selected source commit
+        env:
+          SMAB_RELEASE_SHA: ${{ needs.validation.outputs.sha }}
+        run: test "$(git -C release-source rev-parse HEAD)" = "$SMAB_RELEASE_SHA"
       - uses: docker/setup-docker-action@3f1ab1ab0e29231562e4db4ca600c1a49653bac6  # v5.7.0
         with:
           daemon-config: '{"features":{"containerd-snapshotter":true}}'
@@ -81,19 +84,19 @@ jobs:
       - name: Build the release image as an OCI archive
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7
         with:
-          context: resources/sma-mqtt-bridge
+          context: release-source/resources/sma-mqtt-bridge
           platforms: linux/${{ matrix.platform }}
-          build-args: SMAB_BUILD_VERSION=${{ steps.tag.outputs.version }}
+          build-args: SMAB_BUILD_VERSION=${{ needs.validation.outputs.version }}
           outputs: type=oci,name=${{ env.SMAB_IMAGE }},dest=${{ runner.temp }}/image.tar
           pull: true
-          no-cache: ${{ github.event_name == 'workflow_dispatch' }}
+          no-cache: ${{ github.event_name != 'push' }}
           # Keep exactly one runtime manifest per archive. Inline attestations would add manifests.
           provenance: false
           sbom: false
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ steps.tag.outputs.version }}
+            org.opencontainers.image.revision=${{ needs.validation.outputs.sha }}
+            org.opencontainers.image.version=${{ needs.validation.outputs.version }}
             org.opencontainers.image.title=SMA MQTT Bridge
             org.opencontainers.image.description=SMA solar, battery and EV charger monitoring via Homie 4 MQTT
             org.opencontainers.image.licenses=MIT
@@ -110,7 +113,7 @@ jobs:
       - name: Smoke-test the checked platform digest
         env:
           SMAB_DIGEST: ${{ steps.image.outputs.digest }}
-          SMAB_EXPECTED_VERSION: ${{ steps.tag.outputs.version }}
+          SMAB_EXPECTED_VERSION: ${{ needs.validation.outputs.version }}
         run: |
           test "$(docker run --rm --network none --platform "linux/$SMAB_PLATFORM" "$SMAB_DIGEST" --version)" = "sma-mqtt-bridge $SMAB_EXPECTED_VERSION"
           docker run --rm --network none --platform "linux/$SMAB_PLATFORM" "$SMAB_DIGEST" --check-config
@@ -138,7 +141,7 @@ jobs:
           overwrite: true
 
   publish:
-    needs: [build]
+    needs: [validation, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -172,12 +175,26 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish verified platform digests and version aliases
         id: publish
+        env:
+          SMAB_RELEASE_TAG: ${{ needs.validation.outputs.tag }}
+          SMAB_RELEASE_SHA: ${{ needs.validation.outputs.sha }}
         run: |
+          test "$(git rev-parse --verify "refs/tags/$SMAB_RELEASE_TAG^{commit}")" = "$SMAB_RELEASE_SHA"
           repository="ghcr.io/${GITHUB_REPOSITORY,,}"
-          ./tools/publish_release_image.sh "$RUNNER_TEMP/checked" "$repository" "$GITHUB_REF_NAME" "checked-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          ./tools/publish_release_image.sh "$RUNNER_TEMP/checked" "$repository" "$SMAB_RELEASE_TAG" "checked-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+      - name: Record the published rebuild digest
+        env:
+          SMAB_RELEASE_TAG: ${{ needs.validation.outputs.tag }}
+          SMAB_RELEASE_SHA: ${{ needs.validation.outputs.sha }}
+          SMAB_IMAGE_DIGEST: ${{ steps.publish.outputs.image_digest }}
+        run: |
+          printf 'Published %s (%s), Linux amd64 and arm64: %s@%s\n' \
+            "$SMAB_RELEASE_TAG" "$SMAB_RELEASE_SHA" "ghcr.io/${GITHUB_REPOSITORY,,}" \
+            "$SMAB_IMAGE_DIGEST" >>"$GITHUB_STEP_SUMMARY"
 
   release_notes:
-    needs: [publish]
+    needs: [validation, publish]
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -192,7 +209,7 @@ jobs:
           check-latest: true
       - name: Generate user-facing release notes including direct commits
         env:
-          SMAB_RELEASE_TAG: ${{ github.ref_name }}
+          SMAB_RELEASE_TAG: ${{ needs.validation.outputs.tag }}
           SMAB_RELEASE_REPOSITORY: ${{ github.repository }}
           SMAB_RELEASE_IMAGE_DIGEST: ${{ needs.publish.outputs.image_digest }}
         run: |
@@ -203,7 +220,7 @@ jobs:
       - name: Publish release without replacing existing edited notes
         env:
           GH_TOKEN: ${{ github.token }}
-          SMAB_RELEASE_TAG: ${{ github.ref_name }}
+          SMAB_RELEASE_TAG: ${{ needs.validation.outputs.tag }}
           SMAB_RELEASE_IS_LATEST: ${{ needs.publish.outputs.is_latest }}
         run: |
           releases=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100")
