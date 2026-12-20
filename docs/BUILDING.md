@@ -113,6 +113,9 @@ its output for drift.
 It checks Compose parity, runs offline tests and verifies changed commits with
 redacted secret scanning. The image matrix runs unless the verified diff contains
 only documentation. The `CI required` job summarizes the planned checks.
+Release automation checks run separately on the runner, where Git, Bash and jq
+are available. The runtime regression suite also runs in each platform image;
+release automation checks are outside that suite and need no tools in the image.
 The [release workflow](../.github/workflows/release.yml) requires successful main
 CI for the exact tagged commit before building the release images. It accepts only
 the latest push run and attempt of `ci.yml` on the default branch, including its
@@ -163,9 +166,10 @@ Existing release entries are preserved so reruns do not overwrite edited notes.
 The release-notes job alone receives repository-content write permission; builds
 retain read-only repository access. It does not create a tag or deploy a service.
 
-Run the local release automation tests with Bash, jq and Python 3.14 or later:
+Run the local release automation tests with Git, Bash, jq and Python 3.14 or later:
 
 ```sh
+.venv/bin/python -m unittest -v tests.check_release_plan
 .venv/bin/python tests/check_release_automation.py
 ```
 

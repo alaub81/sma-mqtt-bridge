@@ -1,4 +1,4 @@
-"""Offline release selection and CI authorization tests, with a synthetic clock."""
+"""Host-only release checks requiring Git; run with python -m unittest tests.check_release_plan."""
 
 import json
 import os
