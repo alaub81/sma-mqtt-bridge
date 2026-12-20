@@ -86,7 +86,9 @@ jobs:
       - name: Run offline Python regressions
         run: ./tests/test-check.sh
       - name: Verify offline release automation
-        run: python tests/check_release_automation.py
+        run: |
+          python -m unittest -v tests.check_release_plan
+          python tests/check_release_automation.py
       - name: Validate both Compose templates with public settings
         run: python tests/compose_check.py
 
